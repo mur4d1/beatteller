@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Stellar Payment Dashboard',
-  description: 'Build a beautiful payment dashboard on Stellar blockchain',
+  title: 'Beatellar - Web3 Music Platform',
+  description: 'Discover, listen, and trade beats as NFTs on Stellar blockchain',
 };
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="bg-[#0B0B0F] text-white">{children}</body>
     </html>
   );
 }
