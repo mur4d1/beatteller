@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FiX, FiCheck, FiAlertCircle } from 'react-icons/fi';
 import { stellar } from '@/lib/stellar-helper';
+import { nftContract } from '@/contracts/nft-helper';
 
 interface BuyNFTModalProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export default function BuyNFTModal({ isOpen, onClose, beat, publicKey, onSucces
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [nftAssetCode, setNftAssetCode] = useState<string | null>(null);
 
   // Mock NFT price - gerçek uygulamada backend'den gelir
   const nftPrice = '50';
@@ -42,26 +44,54 @@ export default function BuyNFTModal({ isOpen, onClose, beat, publicKey, onSucces
       setLoading(true);
       setError(null);
 
-      // Stellar payment ile NFT satın alma
-      const result = await stellar.sendPayment({
+      // 1. Önce payment yap (NFT satın alma ücreti)
+      console.log('💰 Processing payment...');
+      const paymentResult = await stellar.sendPayment({
         from: publicKey,
         to: MARKETPLACE_ADDRESS,
         amount: totalPrice,
         memo: `NFT:Beat#${beat.id}`,
       });
 
-      if (result.success) {
-        setTxHash(result.hash);
-        setSuccess(true);
-        onSuccess();
-        
-        // 3 saniye sonra modal'ı kapat
-        setTimeout(() => {
-          onClose();
-          setSuccess(false);
-          setTxHash(null);
-        }, 3000);
+      if (!paymentResult.success) {
+        throw new Error('Payment failed');
       }
+
+      console.log('✅ Payment successful:', paymentResult.hash);
+
+      // 2. NFT mint et (Asset oluştur ve gönder)
+      console.log('🎨 Minting NFT...');
+      const mintResult = await nftContract.mintNFT(
+        {
+          beatId: beat.id,
+          title: beat.title,
+          producer: beat.producer,
+          bpm: beat.bpm,
+          genre: beat.genre,
+          price: nftPrice,
+          royaltyPercentage: 10,
+        },
+        publicKey
+      );
+
+      if (!mintResult.success) {
+        throw new Error(mintResult.error || 'NFT minting failed');
+      }
+
+      console.log('✅ NFT minted:', mintResult.assetCode);
+
+      setTxHash(mintResult.txHash || paymentResult.hash);
+      setNftAssetCode(mintResult.assetCode);
+      setSuccess(true);
+      onSuccess();
+
+      // 3 saniye sonra modal'ı kapat
+      setTimeout(() => {
+        onClose();
+        setSuccess(false);
+        setTxHash(null);
+        setNftAssetCode(null);
+      }, 5000);
     } catch (err: any) {
       console.error('NFT purchase error:', err);
       setError(err.message || 'Transaction failed. Please try again.');
@@ -199,9 +229,16 @@ export default function BuyNFTModal({ isOpen, onClose, beat, publicKey, onSucces
                 <FiCheck className="text-5xl text-green-500" />
               </div>
               <h3 className="text-2xl font-bold text-white mb-2">Purchase Successful!</h3>
-              <p className="text-white/60 mb-6">
+              <p className="text-white/60 mb-2">
                 You now own <span className="text-white font-medium">{beat.title}</span> NFT
               </p>
+              
+              {nftAssetCode && (
+                <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 mb-4">
+                  <p className="text-xs text-white/60 mb-1">NFT Asset Code</p>
+                  <p className="text-sm font-mono text-blue-400">{nftAssetCode}</p>
+                </div>
+              )}
               
               {txHash && (
                 <a
